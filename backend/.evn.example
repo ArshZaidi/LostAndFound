@@ -1,0 +1,25 @@
+# App
+APP_NAME=Campus Lost & Found API
+APP_VERSION=1.0.0
+API_PREFIX=/api
+LOG_LEVEL=INFO
+
+# CORS — comma-separated, must include Arsh's NiceGUI frontend origin
+CORS_ORIGINS=http://localhost:8080,http://127.0.0.1:8080
+
+# Upload limits
+MAX_IMAGE_BYTES=8388608
+MIN_IMAGE_DIMENSION=32
+MAX_IMAGE_DIMENSION=8000
+ALLOWED_IMAGE_FORMATS=["JPEG","PNG","WEBP","BMP"]
+
+# OCR (optional — requires system tesseract)
+OCR_ENABLED=true
+OCR_LANGUAGE=eng
+
+# Assistant LLM (optional — leave blank for deterministic mode)
+LLM_PROVIDER=
+LLM_API_KEY=
+LLM_BASE_URL=
+LLM_MODEL=
+LLM_TIMEOUT_SECONDS=10
