@@ -1,31 +1,82 @@
-/* Foundry — scroll reveals, counters, header, cursor glow, magnetic buttons */
+/* Foundry — scroll reveals, counters, header, cursor glow, magnetic buttons,
+   magnetic sticky scroll sections. Safe across NiceGUI re-renders. */
 (function () {
   "use strict";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function initReveals() {
-    const els = document.querySelectorAll(
-      ".reveal:not(.is-visible), .reveal-left:not(.is-visible), .reveal-scale:not(.is-visible)"
-    );
-    if (!els.length) return;
+  // ---------------------------------------------------------------
+  // Reveals — idempotent, self-healing across re-renders
+  // ---------------------------------------------------------------
+  const REVEAL_SELECTOR =
+    ".reveal, .reveal-left, .reveal-scale, [data-reveal]";
+
+  let revealObserver = null;
+
+  function ensureRevealObserver() {
+    if (revealObserver) return revealObserver;
     if (reduced || !("IntersectionObserver" in window)) {
-      els.forEach((el) => el.classList.add("is-visible"));
-      return;
+      // No motion: mark everything visible immediately.
+      document.querySelectorAll(REVEAL_SELECTOR).forEach((el) =>
+        el.classList.add("is-visible")
+      );
+      return null;
     }
-    const io = new IntersectionObserver(
+    revealObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
           if (e.isIntersecting) {
             e.target.classList.add("is-visible");
-            io.unobserve(e.target);
+            revealObserver.unobserve(e.target);
           }
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
+      { threshold: 0.08, rootMargin: "0px 0px -6% 0px" }
     );
-    els.forEach((el) => io.observe(el));
+    return revealObserver;
   }
 
+  function initReveals() {
+    if (reduced || !("IntersectionObserver" in window)) {
+      document.querySelectorAll(".reveal, .reveal-left, .reveal-scale")
+        .forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add("is-visible");
+              revealObserver.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.02, rootMargin: "0px 0px 0px 0px" }
+      );
+    }
+
+    document.querySelectorAll(".reveal, .reveal-left, .reveal-scale").forEach((el) => {
+      if (el.classList.contains("is-visible")) return;
+      if (el.dataset.rObserved === "1") return;
+      el.dataset.rObserved = "1";
+
+      // If already in viewport (or nearly), reveal on next frame — no observer round-trip
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const inView = r.top < vh + 40 && r.bottom > -40;
+      if (inView) {
+        // Use rAF so the class is committed before first paint.
+        requestAnimationFrame(() => el.classList.add("is-visible"));
+      } else {
+        revealObserver.observe(el);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Counters
+  // ---------------------------------------------------------------
   function initCounters() {
     const els = document.querySelectorAll("[data-count]:not([data-counted])");
     if (!els.length) return;
@@ -42,12 +93,17 @@
         function tick(now) {
           const p = Math.min(1, (now - t0) / dur);
           const eased = 1 - Math.pow(1 - p, 3);
-          el.textContent = Math.floor(target * eased).toLocaleString() + suffix;
+          el.textContent =
+            Math.floor(target * eased).toLocaleString() + suffix;
           if (p < 1) requestAnimationFrame(tick);
         }
         requestAnimationFrame(tick);
       };
-      if (!("IntersectionObserver" in window)) { start(); return; }
+      if (!("IntersectionObserver" in window)) {
+        el.setAttribute("data-counted", "1");
+        start();
+        return;
+      }
       const io = new IntersectionObserver(
         (entries) => {
           entries.forEach((e) => {
@@ -64,6 +120,9 @@
     });
   }
 
+  // ---------------------------------------------------------------
+  // Header scroll state
+  // ---------------------------------------------------------------
   function initHeader() {
     const h = document.querySelector(".site-header");
     if (!h) return;
@@ -75,6 +134,9 @@
     onScroll();
   }
 
+  // ---------------------------------------------------------------
+  // Magnetic buttons
+  // ---------------------------------------------------------------
   function initMagnetic() {
     if (reduced) return;
     document.querySelectorAll(".magnetic:not([data-mag])").forEach((el) => {
@@ -91,6 +153,9 @@
     });
   }
 
+  // ---------------------------------------------------------------
+  // Cursor glow
+  // ---------------------------------------------------------------
   function initCursor() {
     if (reduced || window.innerWidth < 900) return;
     if (document.querySelector(".cursor-glow")) return;
@@ -111,6 +176,9 @@
     loop();
   }
 
+  // ---------------------------------------------------------------
+  // Stagger index
+  // ---------------------------------------------------------------
   function initStagger() {
     document.querySelectorAll("[data-stagger]").forEach((parent) => {
       Array.from(parent.children).forEach((child, i) =>
@@ -119,6 +187,102 @@
     });
   }
 
+  // ---------------------------------------------------------------
+  // Magnetic sticky scroll
+  // Each [data-magnetic-scroll] section pins itself and parallaxes
+  // its [data-parallax] children while pinned. The section releases
+  // when its scroll budget is spent.
+  // ---------------------------------------------------------------
+  function initMagneticSticky() {
+    if (reduced) return;
+    const sections = document.querySelectorAll("[data-magnetic-scroll]");
+    if (!sections.length) return;
+
+    const state = new WeakMap();
+
+    function measure(section) {
+      const rect = section.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // Budget = extra scroll the section pins for, in px
+      const budget = parseFloat(section.dataset.magneticScroll) || vh * 0.6;
+      state.set(section, {
+        top: rect.top + window.scrollY,
+        height: rect.height,
+        budget,
+      });
+      // Make the wrapper tall enough so pinning has scroll room
+      section.style.minHeight = `${rect.height + budget}px`;
+      // Create inner pin node if not present
+      let pin = section.querySelector(":scope > .magnetic-pin");
+      if (!pin) {
+        pin = document.createElement("div");
+        pin.className = "magnetic-pin";
+        // Move all current children into pin (once)
+        const kids = Array.from(section.children);
+        kids.forEach((k) => pin.appendChild(k));
+        section.appendChild(pin);
+      }
+      return pin;
+    }
+
+    const pins = new Map();
+    sections.forEach((s) => pins.set(s, measure(s)));
+
+    function onScroll() {
+      const sy = window.scrollY;
+      pins.forEach((pin, section) => {
+        const m = state.get(section);
+        if (!m) return;
+        const start = m.top - 80;           // start pin when section hits sticky top
+        const end = m.top + m.budget - 80;  // release budget exhausted
+        if (sy < start) {
+          pin.style.transform = "";
+          section.classList.remove("is-pinned");
+          return;
+        }
+        if (sy > end) {
+          pin.style.transform = "";
+          section.classList.remove("is-pinned");
+          return;
+        }
+        const p = (sy - start) / (end - start); // 0..1
+        section.classList.add("is-pinned");
+        pin.style.transform = `translate3d(0, ${(sy - start)}px, 0)`;
+        // Parallax children
+        section.querySelectorAll("[data-parallax]").forEach((child) => {
+          const depth = parseFloat(child.dataset.parallax) || 0.2;
+          child.style.transform = `translate3d(0, ${-p * depth * 120}px, 0)`;
+        });
+      });
+    }
+
+    let ticking = false;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          onScroll();
+        });
+      },
+      { passive: true }
+    );
+    window.addEventListener("resize", () => {
+      pins.forEach((pin, section) => {
+        pin.style.transform = "";
+        const fresh = measure(section);
+        pins.set(section, fresh);
+      });
+      onScroll();
+    });
+    onScroll();
+  }
+
+  // ---------------------------------------------------------------
+  // Scan-loop: run all inits, idempotent, safe on every DOM change
+  // ---------------------------------------------------------------
   let pending = false;
   function refresh() {
     if (pending) return;
@@ -129,8 +293,22 @@
       initCounters();
       initMagnetic();
       initStagger();
+      initMagneticSticky();
     });
   }
+
+  // After 1.5 s, force-reveal anything above the fold that still lacks the class.
+// This catches late-hydrating pages where observers fired before layout settled.
+  setTimeout(() => {
+    const vh = window.innerHeight || 800;
+    document.querySelectorAll(".reveal, .reveal-left, .reveal-scale").forEach((el) => {
+      if (el.classList.contains("is-visible")) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < vh && r.bottom > 0) {
+        el.classList.add("is-visible");
+      }
+    });
+  }, 1500);
 
   function init() {
     initHeader();
@@ -142,10 +320,13 @@
     document.addEventListener("DOMContentLoaded", init);
   else init();
 
-  // NiceGUI renders dynamically; watch for new nodes and re-scan.
+  // Re-scan aggressively — NiceGUI swaps nodes on every mount & refresh.
   const mo = new MutationObserver(refresh);
   window.addEventListener("load", () => {
     mo.observe(document.body, { childList: true, subtree: true });
     refresh();
   });
+  // Also re-scan shortly after load — some pages hydrate late
+  setTimeout(refresh, 400);
+  setTimeout(refresh, 1200);
 })();

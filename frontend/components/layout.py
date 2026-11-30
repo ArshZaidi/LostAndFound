@@ -1,4 +1,5 @@
-"""Site-wide shell: head, header, footer, container helpers."""
+# frontend/components/layout.py
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -14,7 +15,7 @@ _HEAD = """
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700;800&family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/app.css?v=4">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="/static/js/animations.js" defer></script>
 <script src="/static/js/map.js" defer></script>
@@ -110,12 +111,37 @@ def inject_head() -> None:
     ui.add_head_html(_HEAD)
 
 
+def _mount_into_body(html_fragment: str, anchor: str) -> None:
+    """
+    Append an HTML fragment as a direct child of <body> (past Quasar's
+    .q-page wrapper). If a node with the given id already exists we
+    replace it so navigations don't stack headers/footers.
+    """
+    import json
+    payload = json.dumps(html_fragment)
+    ui.run_javascript(f"""
+      (() => {{
+        const html = {payload};
+        const existing = document.getElementById({json.dumps(anchor)});
+        if (existing) existing.remove();
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html.trim();
+        const node = tpl.content.firstElementChild;
+        if (!node) return;
+        node.id = {json.dumps(anchor)};
+        // Remove Quasar's transform/padding effect for this node
+        node.style.position = '';
+        document.body.appendChild(node);
+      }})();
+    """, timeout=3.0)
+
+
 def header(active: str = "") -> None:
-    ui.add_body_html(_header_html(active))
+    _mount_into_body(_header_html(active), "__foundry_header")
 
 
 def footer() -> None:
-    ui.add_body_html(_footer_html())
+    _mount_into_body(_footer_html(), "__foundry_footer")
 
 
 @contextmanager

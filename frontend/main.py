@@ -15,6 +15,29 @@ from config import STATIC_DIR, APP_NAME  # noqa: E402
 
 app.add_static_files("/static", str(STATIC_DIR))
 
+ui.add_body_html("""
+<script>
+  document.documentElement.classList.add('foundry-js');
+</script>
+<noscript>
+  <style>
+    .reveal, .reveal-left, .reveal-scale { opacity: 1 !important; transform: none !important; }
+  </style>
+</noscript>
+""")
+ui.add_head_html("""
+<style>
+  /* Visible-by-default guard: hidden only when the reveal script sets it */
+  html.foundry-js .reveal:not(.is-visible),
+  html.foundry-js .reveal-left:not(.is-visible),
+  html.foundry-js .reveal-scale:not(.is-visible) {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+</style>
+""")
+
+
 import pages.landing        # noqa: E402,F401
 import pages.listings       # noqa: E402,F401
 import pages.item_detail    # noqa: E402,F401
