@@ -1,7 +1,15 @@
 /* =====================================================================
    Foundry — premium campus lost & found
    Oxanium display · Fraunces accent · warm ivory + emerald + vermilion
-   Single authoritative stylesheet. Do not duplicate header rules elsewhere.
+
+   Header architecture:
+   - .foundry-header-slot is a normal flow element (position: relative).
+   - #__foundry_header is position: sticky, so it sticks to the top of
+     the viewport as you scroll and returns to its natural position when
+     you scroll back up. No JS geometry, no width transition, no jump.
+   - On scroll, JS adds .is-scrolled → the header transitions its
+     background, blur, border and shadow. Geometry is unchanged.
+   - All transitions are gated on prefers-reduced-motion.
    ===================================================================== */
 
 /* =========================================================
@@ -37,8 +45,8 @@
   --font: 'Oxanium', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-serif: 'Fraunces', 'Iowan Old Style', Georgia, serif;
   --container: 1280px;
-  --header-h: 64px;         /* floating island height */
-  --header-gap: 16px;       /* floating island top offset */
+  --header-h: 64px;
+  --header-gap: 16px;
   --header-offset: calc(var(--header-h) + var(--header-gap) * 2);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -47,12 +55,13 @@
    2. GLOBAL RESET + BODY
    ========================================================= */
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-offset) + 8px);
+}
 html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  min-height: 100%;
+  margin: 0; padding: 0;
+  width: 100%; min-height: 100%;
   overflow-x: hidden;
   background: var(--ivory);
 }
@@ -67,11 +76,10 @@ body {
   display: block;
 }
 
-/* Film grain (does not block clicks) */
+/* Film grain */
 body::before {
   content: "";
-  position: fixed;
-  inset: 0;
+  position: fixed; inset: 0;
   pointer-events: none;
   z-index: 40;
   opacity: 0.045;
@@ -79,10 +87,11 @@ body::before {
   mix-blend-mode: multiply;
 }
 
+/* Global anchor offset for in-page links */
+:target { scroll-margin-top: var(--header-offset); }
+
 /* =========================================================
    3. QUASAR / NICEGUI WRAPPER NORMALISATION
-   Neutralise max-width, padding, flex-direction on all
-   Quasar wrappers. !important is intentional.
    ========================================================= */
 .q-page,
 .q-page-container,
@@ -117,7 +126,7 @@ body::before {
   display: block;
   width: 100%;
   min-height: 100vh;
-  padding-top: var(--header-offset);   /* room for the floating island */
+  padding-top: 0;   /* sticky header reserves its own space in flow */
 }
 .page-main > * { flex-shrink: 0; }
 
@@ -131,99 +140,31 @@ body::before {
 @media (max-width: 640px) { .container { padding: 0 20px; } }
 
 /* =========================================================
-   5. CURSOR GLOW
+   5. HEADER SLOT + STICKY HEADER
    ========================================================= */
-.cursor-glow {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 420px;
-  height: 420px;
+
+/* Slot — normal flow, takes up header height so nothing overlaps. */
+.foundry-header-slot {
+  position: relative;
+  width: 100%;
+  z-index: 9000;
+  /* Reserve exactly the header height so content flows below it */
+  height: calc(var(--header-h) + var(--header-gap) * 2);
   pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(circle, rgba(230,83,54,0.09), transparent 62%);
-  border-radius: 50%;
-  transition: opacity 0.4s;
-  will-change: transform;
 }
-@media (max-width: 900px), (prefers-reduced-motion: reduce) {
-  .cursor-glow { display: none !important; }
-}
+.foundry-header-slot > * { pointer-events: auto; }
 
-/* =========================================================
-   6. TYPOGRAPHY
-   ========================================================= */
-h1, h2, h3, h4, h5 {
-  font-family: var(--font);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  margin: 0;
-  line-height: 1.05;
-}
-p { margin: 0; }
-a { color: inherit; }
-
-.display-1 { font-size: clamp(48px, 8.5vw, 118px); font-weight: 800; letter-spacing: -0.045em; line-height: 0.9; }
-.display-2 { font-size: clamp(38px, 5.8vw, 78px); font-weight: 800; letter-spacing: -0.035em; line-height: 0.95; }
-.display-3 { font-size: clamp(28px, 3.6vw, 48px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.04; }
-.headline { font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
-.serif-italic { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; }
-.muted { color: var(--muted); }
-.ink { color: var(--ink); }
-.emerald { color: var(--emerald); }
-.verm { color: var(--vermilion); }
-
-.eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--emerald);
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.eyebrow::before {
-  content: "";
-  width: 24px;
-  height: 1px;
-  background: var(--emerald);
-  opacity: 0.6;
-}
-.eyebrow.is-center { justify-content: center; }
-.eyebrow.is-center::after {
-  content: "";
-  width: 24px;
-  height: 1px;
-  background: var(--emerald);
-  opacity: 0.6;
-}
-
-/* =========================================================
-   7. FLOATING GLASS "DYNAMIC ISLAND" HEADER
-   Fixed, centered, floating. Above the grain (z 40) and
-   every other overlay. Fluid transition on scroll.
-   ========================================================= */
-#__foundry_header {
-  position: fixed !important;
-  inset: 0 0 auto 0 !important;
-  width: 100vw !important;
-  height: 0 !important;
-  z-index: 99999 !important;
-  pointer-events: none !important;
-}
-#__foundry_header > .site-header { pointer-events: auto !important; }
-
+/* Header — sticky within the slot, then sticks to the top of the viewport. */
+#__foundry_header,
 .site-header {
-  position: fixed !important;
+  position: sticky !important;
   top: var(--header-gap) !important;
-  left: 50% !important;
-  right: auto !important;
-  transform: translateX(-50%) !important;
+  left: 0;
+  right: 0;
+  margin: 0 auto !important;
   width: min(1240px, calc(100vw - 48px)) !important;
   height: var(--header-h) !important;
-  z-index: 99999 !important;
+  z-index: 9000 !important;
   display: flex !important;
   align-items: center !important;
   padding: 0 12px 0 20px !important;
@@ -231,128 +172,110 @@ a { color: inherit; }
   opacity: 1 !important;
   visibility: visible !important;
 
-  /* Glass with opaque-enough fallback so it is visible on ivory */
-  background: rgba(245, 240, 230, 0.85) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.6);
-          backdrop-filter: blur(22px) saturate(1.6);
-  border: 1px solid rgba(7, 91, 69, 0.14) !important;
+  background: rgba(245, 240, 230, 0.55) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+          backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(7, 91, 69, 0.08) !important;
 
-  /* Visible outline via shadow even if blur fails */
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 -1px 0 rgba(7, 91, 69, 0.06) inset,
-    0 12px 32px -18px rgba(15, 26, 22, 0.30),
-    0 2px 8px -2px rgba(15, 26, 22, 0.08),
-    0 0 0 1px rgba(7, 91, 69, 0.10) !important;
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 -1px 0 rgba(7, 91, 69, 0.04) inset,
+    0 6px 18px -12px rgba(15, 26, 22, 0.20),
+    0 1px 3px -1px rgba(15, 26, 22, 0.04) !important;
 
+  /* Only non-geometric properties transition. Width/height are stable. */
   transition:
-    width 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
-    height 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
-    padding 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
     background 0.35s var(--ease),
     border-color 0.35s var(--ease),
-    box-shadow 0.45s var(--ease) !important;
+    box-shadow 0.35s var(--ease),
+    -webkit-backdrop-filter 0.35s var(--ease),
+    backdrop-filter 0.35s var(--ease) !important;
 }
 
+/* Top sheen */
+#__foundry_header::after,
 .site-header::after {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
-  top: 0;
+  left: 14px; right: 14px; top: 0;
   height: 1px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.7) 20%,
-    rgba(255, 255, 255, 0.9) 50%,
-    rgba(255, 255, 255, 0.7) 80%,
+    rgba(255, 255, 255, 0.65) 20%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0.65) 80%,
     transparent 100%
   );
-  opacity: 0.6;
+  opacity: 0.55;
   pointer-events: none;
+  transition: opacity 0.35s var(--ease);
 }
 
+/* Scrolled state — deepens glass, increases blur. Geometry unchanged. */
+#__foundry_header.is-scrolled,
 .site-header.is-scrolled {
-  width: min(1120px, calc(100vw - 48px)) !important;
-  height: 58px !important;
-  padding: 0 10px 0 16px !important;
-  background: rgba(245, 240, 230, 0.92) !important;
-  border-color: rgba(7, 91, 69, 0.18) !important;
+  background: rgba(245, 240, 230, 0.85) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+          backdrop-filter: blur(22px) saturate(1.65);
+  border-color: rgba(7, 91, 69, 0.16) !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 -1px 0 rgba(7, 91, 69, 0.08) inset,
+    0 14px 34px -20px rgba(15, 26, 22, 0.32),
+    0 3px 10px -3px rgba(15, 26, 22, 0.09),
+    0 0 0 1px rgba(7, 91, 69, 0.10) !important;
 }
+#__foundry_header.is-scrolled::after,
+.site-header.is-scrolled::after { opacity: 0.7; }
 
+/* Responsive — no geometry transitions, so these only apply on breakpoint change. */
 @media (max-width: 980px) {
+  #__foundry_header,
   .site-header {
     width: calc(100vw - 32px) !important;
     top: 12px !important;
     height: 60px !important;
     padding: 0 10px 0 14px !important;
   }
-  .site-header.is-scrolled {
-    width: calc(100vw - 32px) !important;
-    height: 56px !important;
-  }
+  .foundry-header-slot { height: calc(60px + 24px); }
+  .nav { display: none; }
 }
 @media (max-width: 480px) {
+  #__foundry_header,
   .site-header {
     width: calc(100vw - 20px) !important;
     height: 56px !important;
     top: 8px !important;
   }
-  .site-header.is-scrolled {
-    width: calc(100vw - 20px) !important;
-    height: 52px !important;
-  }
+  .foundry-header-slot { height: calc(56px + 16px); }
 }
 
 /* Header inner layout */
 .header-inner {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 20px;
+  width: 100%; height: 100%;
+  display: flex; align-items: center; gap: 20px;
   padding: 0;
 }
-.logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: var(--ink);
-}
+.logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .logo-mark {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  background: var(--emerald);
-  color: var(--ivory);
-  border-radius: 9px;
-  position: relative;
-  overflow: hidden;
+  width: 34px; height: 34px; display: grid; place-items: center;
+  background: var(--emerald); color: var(--ivory);
+  border-radius: 9px; position: relative; overflow: hidden;
   transition: transform 0.3s var(--ease);
 }
 .logo-mark::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border: 1.4px solid var(--ivory);
-  border-radius: 5px;
-  opacity: 0.35;
+  content: ""; position: absolute; inset: 4px;
+  border: 1.4px solid var(--ivory); border-radius: 5px; opacity: 0.35;
 }
 .logo:hover .logo-mark { transform: rotate(-8deg); }
 .logo-text { font-weight: 800; font-size: 19px; letter-spacing: -0.02em; }
 
 .nav { display: flex; align-items: center; gap: 2px; margin-left: 12px; }
 .nav-link {
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-2);
-  text-decoration: none;
-  border-radius: 999px;
+  padding: 8px 14px; font-size: 13px; font-weight: 500;
+  color: var(--ink-2); text-decoration: none; border-radius: 999px;
   transition: color 0.2s, background 0.25s var(--ease);
   letter-spacing: -0.005em;
 }
@@ -362,32 +285,17 @@ a { color: inherit; }
 .header-cta { display: flex; align-items: center; gap: 8px; }
 .header-cta .btn { border-radius: 999px; padding: 9px 16px; font-size: 12px; }
 
-.header-menu-btn {
-  display: none;
-  width: 40px; height: 40px;
-  border-radius: 50%;
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+/* Magnetic cursor — layout-stable hover. */
+.magnetic {
+  will-change: transform;
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-@media (max-width: 980px) {
-  .nav { display: none; }
-  .header-menu-btn { display: inline-flex; }
-  .header-cta .btn span { display: none; }
-  .header-cta .btn { padding: 9px 12px; }
-}
+.magnetic.is-magnetizing { transition: none; }
 
 /* =========================================================
-   8. FOOTER
+   6. FOOTER SLOT + FOOTER
    ========================================================= */
-#__foundry_footer {
-  position: relative;
-  width: 100%;
-  z-index: 1;
-}
+.foundry-footer-slot { position: relative; width: 100%; z-index: 1; }
 .site-footer {
   display: block;
   width: 100%;
@@ -398,9 +306,7 @@ a { color: inherit; }
   margin-top: auto;
 }
 .footer-inner {
-  display: grid;
-  grid-template-columns: 1.5fr 2fr;
-  gap: 80px;
+  display: grid; grid-template-columns: 1.5fr 2fr; gap: 80px;
   padding-bottom: 56px;
   border-bottom: 1px solid rgba(245,240,230,0.1);
 }
@@ -419,23 +325,13 @@ a { color: inherit; }
 .footer-chip { font-size: 11px; padding: 5px 10px; border: 1px solid rgba(245,240,230,0.15); border-radius: 4px; }
 
 /* =========================================================
-   9. BUTTONS
+   7. BUTTONS
    ========================================================= */
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 22px;
-  font-family: var(--font);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  cursor: pointer;
-  text-decoration: none;
-  line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 22px; font-family: var(--font); font-size: 13px; font-weight: 600;
+  letter-spacing: 0.01em; border-radius: 10px; border: 1px solid transparent;
+  cursor: pointer; text-decoration: none; line-height: 1;
   transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease),
               background 0.2s var(--ease), color 0.2s var(--ease),
               border-color 0.2s var(--ease);
@@ -456,7 +352,6 @@ a { color: inherit; }
 .btn:active { transform: translateY(1px); }
 .btn[disabled] { opacity: 0.5; pointer-events: none; }
 
-/* Quasar ui.button() bridge */
 .q-btn { font-family: var(--font) !important; text-transform: none !important; letter-spacing: 0.01em !important; box-shadow: none !important; border-radius: 10px !important; }
 .q-btn .q-focus-helper { display: none !important; }
 .q-btn .q-btn__content { padding: 0 !important; }
@@ -469,45 +364,99 @@ a { color: inherit; }
 .q-btn.btn-block { width: 100% !important; }
 
 /* =========================================================
+   8. CURSOR GLOW
+   ========================================================= */
+.cursor-glow {
+  position: fixed; top: 0; left: 0; width: 420px; height: 420px;
+  pointer-events: none; z-index: 1;
+  background: radial-gradient(circle, rgba(230,83,54,0.09), transparent 62%);
+  border-radius: 50%; transition: opacity 0.4s; will-change: transform;
+}
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
+  .cursor-glow { display: none !important; }
+}
+
+/* =========================================================
+   9. TYPOGRAPHY
+   ========================================================= */
+h1, h2, h3, h4, h5 {
+  font-family: var(--font); font-weight: 700; letter-spacing: -0.02em;
+  color: var(--ink); margin: 0; line-height: 1.05;
+}
+p { margin: 0; }
+a { color: inherit; }
+
+.display-1 { font-size: clamp(48px, 8.5vw, 118px); font-weight: 800; letter-spacing: -0.045em; line-height: 0.9; }
+.display-2 { font-size: clamp(38px, 5.8vw, 78px); font-weight: 800; letter-spacing: -0.035em; line-height: 0.95; }
+.display-3 { font-size: clamp(28px, 3.6vw, 48px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.04; }
+.headline { font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+.serif-italic { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; }
+.muted { color: var(--muted); }
+.ink { color: var(--ink); }
+.emerald { color: var(--emerald); }
+.verm { color: var(--vermilion); }
+
+.eyebrow {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.24em;
+  text-transform: uppercase; color: var(--emerald);
+  display: inline-flex; align-items: center; gap: 10px;
+}
+.eyebrow::before { content: ""; width: 24px; height: 1px; background: var(--emerald); opacity: 0.6; }
+.eyebrow.is-center { justify-content: center; }
+.eyebrow.is-center::after { content: ""; width: 24px; height: 1px; background: var(--emerald); opacity: 0.6; }
+
+/* =========================================================
    10. GRAIN PANEL
    ========================================================= */
 .grain-panel { position: relative; }
 .grain-panel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+  content: ""; position: absolute; inset: 0; pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  opacity: 0.06;
-  mix-blend-mode: multiply;
-  border-radius: inherit;
+  opacity: 0.06; mix-blend-mode: multiply; border-radius: inherit;
 }
 
 /* =========================================================
-   11. REVEAL ANIMATIONS — hidden only when html.foundry-js
-   is present. No-JS clients see content immediately.
+   11. REVEAL ANIMATIONS — failsafe included
+   Hiding only happens when html.foundry-js is present AND the
+   reveal isn't yet visible. A CSS keyframe forces visibility after
+   2.5s regardless, so content is never lost if JS fails.
    ========================================================= */
+@keyframes foundry-failsafe-show {
+  0%, 99% { opacity: 0; transform: translateY(12px); }
+  100%    { opacity: 1; transform: none; }
+}
+
 .reveal, .reveal-left, .reveal-scale {
   transition: opacity 0.9s var(--ease), transform 0.9s var(--ease);
   will-change: opacity, transform;
 }
 html.foundry-js .reveal:not(.is-visible),
 html.foundry-js .reveal-left:not(.is-visible),
-html.foundry-js .reveal-scale:not(.is-visible) { opacity: 0; }
-html.foundry-js .reveal:not(.is-visible) { transform: translateY(22px); }
-html.foundry-js .reveal-left:not(.is-visible) { transform: translateX(-24px); }
-html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
+html.foundry-js .reveal-scale:not(.is-visible) {
+  animation: foundry-failsafe-show 3s var(--ease) 2.5s 1 forwards;
+}
+html.foundry-js .reveal:not(.is-visible) { opacity: 0; transform: translateY(22px); }
+html.foundry-js .reveal-left:not(.is-visible) { opacity: 0; transform: translateX(-24px); }
+html.foundry-js .reveal-scale:not(.is-visible) { opacity: 0; transform: scale(0.97); }
 
 .reveal.is-visible,
 .reveal-left.is-visible,
-.reveal-scale.is-visible { opacity: 1; transform: none; }
+.reveal-scale.is-visible {
+  opacity: 1; transform: none;
+  animation: none !important;
+}
 
 [data-stagger] > * { transition-delay: calc(var(--stagger-i, 0) * 60ms); }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal, .reveal-left, .reveal-scale,
-  .reveal:not(.is-visible), .reveal-left:not(.is-visible), .reveal-scale:not(.is-visible) {
-    opacity: 1 !important; transform: none !important; transition: none !important;
+  .reveal:not(.is-visible),
+  .reveal-left:not(.is-visible),
+  .reveal-scale:not(.is-visible) {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
   }
   html { scroll-behavior: auto; }
 }
@@ -516,13 +465,10 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
    12. HERO
    ========================================================= */
 .hero {
-  position: relative;
-  overflow: hidden;
+  position: relative; overflow: hidden;
   padding: 100px 0 120px;
   min-height: calc(100vh - var(--header-offset));
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: flex; flex-direction: column; justify-content: center;
 }
 .hero-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .hero-bg::before {
@@ -538,12 +484,8 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
   border-radius: 50%;
 }
 .hero-inner {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 64px;
-  align-items: center;
+  position: relative; z-index: 2;
+  display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 64px; align-items: center;
 }
 @media (max-width: 980px) { .hero-inner { grid-template-columns: 1fr; gap: 40px; } }
 .hero-copy .eyebrow { margin-bottom: 28px; }
@@ -593,14 +535,10 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 @media (max-width: 640px) { .hero-visual { height: 340px; } }
 
 .hero-card {
-  position: absolute;
-  background: var(--ivory-light);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  box-shadow: var(--shadow-md);
-  transition: transform 0.6s var(--ease);
-  will-change: transform;
+  position: absolute; background: var(--ivory-light);
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 18px; box-shadow: var(--shadow-md);
+  transition: transform 0.6s var(--ease); will-change: transform;
 }
 .hero-card-a { top: 8%; left: 6%; width: 62%; animation: float-a 9s ease-in-out infinite; }
 .hero-card-b { bottom: 4%; right: 0; width: 52%; animation: float-b 11s ease-in-out infinite; }
@@ -632,8 +570,7 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 .hero-card-c .hero-card-body { color: rgba(245,240,230,0.85); }
 .hero-card-tag {
   display: inline-block; font-size: 10px; letter-spacing: 0.1em;
-  padding: 4px 8px; border-radius: 4px;
-  background: var(--emerald-soft); color: var(--emerald);
+  padding: 4px 8px; border-radius: 4px; background: var(--emerald-soft); color: var(--emerald);
   margin-top: 10px; font-weight: 600;
 }
 .hero-card-c .hero-card-tag { background: rgba(245,240,230,0.15); color: var(--ivory); }
@@ -642,11 +579,8 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
    13. TICKER
    ========================================================= */
 .ticker {
-  background: var(--emerald);
-  color: var(--ivory);
-  padding: 14px 0;
-  overflow: hidden;
-  position: relative;
+  background: var(--emerald); color: var(--ivory);
+  padding: 14px 0; overflow: hidden; position: relative;
   border-top: 1px solid var(--emerald-deep);
   border-bottom: 1px solid var(--emerald-deep);
 }
@@ -695,11 +629,8 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 @media (max-width: 900px) { .feature-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 620px) { .feature-grid { grid-template-columns: 1fr; } }
 .feature {
-  background: var(--ivory-light);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 32px;
-  position: relative;
+  background: var(--ivory-light); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 32px; position: relative;
   transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease), border-color 0.4s var(--ease);
   overflow: hidden;
 }
@@ -848,7 +779,7 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 .filter-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 
 /* =========================================================
-   20. ITEM DETAIL PAGE
+   20. ITEM DETAIL
    ========================================================= */
 .item-hero { padding: 60px 0 40px; }
 .item-hero-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 56px; }
@@ -920,7 +851,6 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
 
-/* Quasar bridge for ui.input / ui.select / ui.textarea */
 .form-field .q-field, .filter-bar .q-field {
   background: var(--ivory) !important; border: 1px solid var(--line) !important;
   border-radius: 10px !important; padding: 0 !important; min-height: 0 !important;
@@ -947,7 +877,6 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 .q-item { font-family: var(--font) !important; font-size: 13px !important; color: var(--ink) !important; }
 .q-item--active { color: var(--emerald) !important; font-weight: 600 !important; }
 
-/* Upload zone */
 .upload-zone {
   border: 1.5px dashed var(--line-strong); border-radius: var(--radius-lg);
   padding: 40px 24px; text-align: center; cursor: pointer;
@@ -1170,7 +1099,7 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
 [data-magnetic-scroll] { position: relative; overflow: visible; }
 [data-magnetic-scroll] .magnetic-pin {
   position: sticky;
-  top: var(--header-offset);
+  top: calc(var(--header-offset) + 8px);
   will-change: transform;
   transform: translate3d(0, 0, 0);
   transition: transform 0.05s linear;
@@ -1191,7 +1120,7 @@ html.foundry-js .reveal-scale:not(.is-visible) { transform: scale(0.97); }
    35. PRINT GUARD
    ========================================================= */
 @media print {
-  .site-header, .site-footer, .cursor-glow,
+  .foundry-header-slot, .foundry-footer-slot, .cursor-glow,
   .ticker, .hero-visual, [data-magnetic-scroll] { display: none !important; }
   body { background: white !important; }
   .page-main { padding-top: 0 !important; }

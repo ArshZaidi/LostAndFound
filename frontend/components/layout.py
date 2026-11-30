@@ -1,5 +1,17 @@
-# frontend/components/layout.py
+"""
+Shared layout: head injection, global header, global footer.
 
+Mounting strategy:
+
+    ui.html(...) inside a wrapper div gives us a *native* NiceGUI element
+    that participates in NiceGUI's lifecycle correctly. It is rendered on
+    first paint, survives navigations, and is never duplicated because the
+    wrapper is created fresh per page render.
+
+    The header is position:sticky and lives in normal document flow, so no
+    padding-top hack is required on .page-main and no width transition can
+    cause a scroll jump.
+"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -15,7 +27,7 @@ _HEAD = """
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700;800&family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="/static/css/app.css?v=4">
+<link rel="stylesheet" href="/static/css/app.css?v=11">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="/static/js/animations.js" defer></script>
 <script src="/static/js/map.js" defer></script>
@@ -32,9 +44,9 @@ NAV = [
 
 def _logo_html() -> str:
     return f"""
-    <a href="/" class="logo" aria-label="{APP_NAME} home">
+    <a href="/" class="logo magnetic" aria-label="{APP_NAME} home">
         <span class="logo-mark">
-            <svg width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <svg width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <path d="M11 4a7 7 0 1 0 4.3 12.5l3.6 3.6 1.4-1.4-3.6-3.6A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" fill="currentColor"/>
             </svg>
         </span>
@@ -45,18 +57,18 @@ def _logo_html() -> str:
 
 def _header_html(active: str) -> str:
     links = "".join(
-        f'<a href="{href}" class="nav-link{" is-active" if key == active else ""}">{label}</a>'
+        f'<a href="{href}" class="nav-link magnetic{" is-active" if key == active else ""}">{label}</a>'
         for href, label, key in NAV
     )
     return f"""
-    <header class="site-header" role="banner">
+    <header id="__foundry_header" class="site-header" role="banner">
       <div class="header-inner">
         {_logo_html()}
         <nav class="nav" aria-label="Primary">{links}</nav>
         <div class="header-spacer"></div>
         <div class="header-cta">
-          <a href="/profile" class="nav-link" aria-label="Profile">Profile</a>
-          <a href="/report/lost" class="btn btn-primary btn-sm">
+          <a href="/profile" class="nav-link magnetic" aria-label="Profile">Profile</a>
+          <a href="/report/lost" class="btn btn-primary btn-sm magnetic">
             Report an item
             {svg("arrow-up-right", 14)}
           </a>
@@ -111,37 +123,22 @@ def inject_head() -> None:
     ui.add_head_html(_HEAD)
 
 
-def _mount_into_body(html_fragment: str, anchor: str) -> None:
-    """
-    Append an HTML fragment as a direct child of <body> (past Quasar's
-    .q-page wrapper). If a node with the given id already exists we
-    replace it so navigations don't stack headers/footers.
-    """
-    import json
-    payload = json.dumps(html_fragment)
-    ui.run_javascript(f"""
-      (() => {{
-        const html = {payload};
-        const existing = document.getElementById({json.dumps(anchor)});
-        if (existing) existing.remove();
-        const tpl = document.createElement('template');
-        tpl.innerHTML = html.trim();
-        const node = tpl.content.firstElementChild;
-        if (!node) return;
-        node.id = {json.dumps(anchor)};
-        // Remove Quasar's transform/padding effect for this node
-        node.style.position = '';
-        document.body.appendChild(node);
-      }})();
-    """, timeout=3.0)
-
-
 def header(active: str = "") -> None:
-    _mount_into_body(_header_html(active), "__foundry_header")
+    """
+    Header is a native NiceGUI element rendered server-side.
+
+    - `ui.html()` inside `ui.element()` participates in NiceGUI lifecycle.
+    - Header has id="__foundry_header" for CSS targeting.
+    - The `<header>` itself is `position: sticky` — its own geometry is
+      stable; only color/blur/shadow transition on scroll.
+    """
+    with ui.element("div").classes("foundry-header-slot"):
+        ui.html(_header_html(active))
 
 
 def footer() -> None:
-    _mount_into_body(_footer_html(), "__foundry_footer")
+    with ui.element("div").classes("foundry-footer-slot"):
+        ui.html(_footer_html())
 
 
 @contextmanager
