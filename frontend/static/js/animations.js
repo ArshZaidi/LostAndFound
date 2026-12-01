@@ -20,6 +20,14 @@
   if (window.__foundryAnimationsBooted) return;
   window.__foundryAnimationsBooted = true;
 
+  function detachHeaderFromLayout() {
+    const header = document.getElementById("__foundry_header");
+
+    if (header && header.parentElement !== document.body) {
+        document.body.appendChild(header);
+    }
+}
+
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------------------------------------------------------------
@@ -353,10 +361,12 @@
      --------------------------------------------------------------- */
   let scanPending = false;
   function scan() {
+    detachHeaderFromLayout();
     if (scanPending) return;
     scanPending = true;
     requestAnimationFrame(() => {
       scanPending = false;
+      detachHeaderFromLayout();
       initReveals();
       initCounters();
       initStagger();
