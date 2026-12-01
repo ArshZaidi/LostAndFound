@@ -144,21 +144,45 @@ body::before {
    ========================================================= */
 
 /* Slot — normal flow, takes up header height so nothing overlaps. */
+/* HEADER SLOT — reserves space in document flow */
 .foundry-header-slot {
-  position: relative;
-  width: 100%;
-  z-index: 9000;
-  /* Reserve exactly the header height so content flows below it */
-  height: calc(var(--header-h) + var(--header-gap) * 2);
-  pointer-events: none;
+    position: relative;
+    width: 100%;
+    height: calc(var(--header-h) + var(--header-gap) * 2);
+    z-index: 9000;
+    pointer-events: none;
 }
-.foundry-header-slot > * { pointer-events: auto; }
 
-/* Header — sticky within the slot, then sticks to the top of the viewport. */
+.foundry-header-slot > * {
+    pointer-events: auto;
+}
+
+/* HEADER — fixed to the viewport, independent of its parent */
 #__foundry_header,
 .site-header {
-  position: sticky !important;
-  top: var(--header-gap) !important;
+    position: fixed !important;
+    top: var(--header-gap) !important;
+    left: 0 !important;
+    right: 0 !important;
+    margin: 0 auto !important;
+
+    width: min(1240px, calc(100vw - 48px)) !important;
+    height: var(--header-h) !important;
+
+    z-index: 99999 !important;
+    display: flex !important;
+    align-items: center !important;
+
+    padding: 0 12px 0 20px !important;
+    border-radius: 999px !important;
+
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+
+.site-header {
+  position: relative !important;
+  top: auto !important;
   left: 0;
   right: 0;
   margin: 0 auto !important;
@@ -232,24 +256,19 @@ body::before {
 
 /* Responsive — no geometry transitions, so these only apply on breakpoint change. */
 @media (max-width: 980px) {
-  #__foundry_header,
-  .site-header {
-    width: calc(100vw - 32px) !important;
-    top: 12px !important;
-    height: 60px !important;
-    padding: 0 10px 0 14px !important;
-  }
-  .foundry-header-slot { height: calc(60px + 24px); }
-  .nav { display: none; }
+    #__foundry_header,
+    .site-header {
+        top: 12px !important;
+        width: calc(100vw - 32px) !important;
+    }
 }
+
 @media (max-width: 480px) {
-  #__foundry_header,
-  .site-header {
-    width: calc(100vw - 20px) !important;
-    height: 56px !important;
-    top: 8px !important;
-  }
-  .foundry-header-slot { height: calc(56px + 16px); }
+    #__foundry_header,
+    .site-header {
+        top: 8px !important;
+        width: calc(100vw - 20px) !important;
+    }
 }
 
 /* Header inner layout */
@@ -1096,20 +1115,7 @@ html.foundry-js .reveal-scale:not(.is-visible) { opacity: 0; transform: scale(0.
 /* =========================================================
    33. MAGNETIC STICKY SCROLL PRIMITIVES
    ========================================================= */
-[data-magnetic-scroll] { position: relative; overflow: visible; }
-[data-magnetic-scroll] .magnetic-pin {
-  position: sticky;
-  top: calc(var(--header-offset) + 8px);
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
-  transition: transform 0.05s linear;
-}
-[data-magnetic-scroll].is-pinned .magnetic-pin { transition: none; }
-[data-parallax] { will-change: transform; transition: transform 0.05s linear; }
-@media (prefers-reduced-motion: reduce) {
-  [data-magnetic-scroll] .magnetic-pin, [data-parallax] { transform: none !important; transition: none !important; }
-  [data-magnetic-scroll] { min-height: auto !important; }
-}
+
 
 /* =========================================================
    34. NOTIFICATIONS
